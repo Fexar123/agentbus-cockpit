@@ -5,7 +5,7 @@ import { Combo } from '../components/Controls';
 import { AgentsDialog } from '../components/AgentsDialog';
 import { LiveDataSource } from '../data/LiveDataSource';
 import { OPENROUTER_EMPTY, OPENROUTER_LOAD_ERROR } from '../data/openRouterModels';
-import { Harness, ModelList, ModelOption } from '../types';
+import { Harness, ModelList, ModelOption, SavedAgent } from '../types';
 import { click, flush, render } from './helpers';
 
 const menu = () => document.querySelector('[role="listbox"]');
@@ -154,6 +154,25 @@ describe('The agent form and the list of models', () => {
     });
     await flush();
     expect(createAgent).toHaveBeenCalledWith({ name: 'Codex', harness: 'codex', access: 'subscription', mode: 'direct', home: 'person' });
+    unmount();
+  });
+
+  it('leaves the model behind on a saved agent too, and saves it with none', async () => {
+    const updateAgent = vi.fn(async () => ({}) as never);
+    const edit = { id: 'a1', name: 'Mine', harness: 'claude', access: 'subscription', model: 'opus', mode: 'direct' } as SavedAgent;
+    const { container, unmount } = await render(
+      <AgentsDialog loadHarnesses={async () => harnesses} createAgent={vi.fn()} updateAgent={updateAgent} onClose={() => undefined} edit={edit} />,
+    );
+    await flush();
+    const model = () => container.querySelector('input[name="model"]') as HTMLInputElement;
+    expect(model().value).toBe('opus');
+    await click(container.querySelector('[data-harness="codex"]'));
+    expect(model().value).toBe('');
+    await act(async () => {
+      (container.querySelector('form.agent-form') as HTMLFormElement).requestSubmit();
+    });
+    await flush();
+    expect(updateAgent).toHaveBeenCalledWith('a1', { name: 'Mine', harness: 'codex', access: 'subscription', mode: 'direct', description: '' });
     unmount();
   });
 
