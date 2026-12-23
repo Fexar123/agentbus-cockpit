@@ -115,6 +115,48 @@ describe('The agent form and the list of models', () => {
     expect(createAgent).toHaveBeenCalledWith({ name: 'Codex', harness: 'codex', access: 'subscription', mode: 'direct', home: 'person' });
   });
 
+  it("leaves a model of one harness's own sign-in or API key behind when the harness changes, and keeps one of OpenRouter", async () => {
+    const access = (sub: string, key: string) => [
+      { kind: 'subscription', label: sub, models: [], any_model: true },
+      { kind: 'api', label: `${key} API key`, models: [], any_model: true, key_name: key },
+      { kind: 'openrouter', label: 'OpenRouter key', models: ['x/first'], any_model: true },
+    ];
+    const both = [
+      { name: 'claude', label: 'Claude Code', found: true, access: access('Claude subscription', 'anthropic') },
+      { name: 'codex', label: 'Codex', found: true, access: access('ChatGPT sign-in', 'openai') },
+    ] as Harness[];
+    const createAgent = vi.fn(async () => ({}) as never);
+    const { container, unmount } = await render(
+      <AgentsDialog loadHarnesses={async () => both} createAgent={createAgent} updateAgent={vi.fn()} onClose={() => undefined} />,
+    );
+    await flush();
+    const model = () => container.querySelector('input[name="model"]') as HTMLInputElement;
+    const pick = (attr: string) => click(container.querySelector(`[${attr}]`));
+
+    await typeIn(model(), 'opus');
+    // The harness already picked, pressed again, changes nothing.
+    await pick('data-harness="claude"');
+    expect(model().value).toBe('opus');
+    await pick('data-harness="codex"');
+    expect(model().value).toBe('');
+    await pick('data-access="api"');
+    await typeIn(model(), 'gpt-typed');
+    await pick('data-harness="claude"');
+    expect(model().value).toBe('');
+    await pick('data-access="openrouter"');
+    await typeIn(model(), 'qwen/typed');
+    await pick('data-harness="codex"');
+    expect(model().value).toBe('qwen/typed');
+
+    await pick('data-access="subscription"');
+    await act(async () => {
+      (container.querySelector('form.agent-form') as HTMLFormElement).requestSubmit();
+    });
+    await flush();
+    expect(createAgent).toHaveBeenCalledWith({ name: 'Codex', harness: 'codex', access: 'subscription', mode: 'direct', home: 'person' });
+    unmount();
+  });
+
   it("says an empty model is the tool's default when the list has none, and takes a typed id", async () => {
     const loadModels = vi.fn(async (): Promise<ModelList> => ({ harness: 'codex', access: 'subscription', models: [], source: 'runner', error: "no runner has reported Codex's models yet" }));
     const createAgent = vi.fn(async () => ({}) as never);
